@@ -1,0 +1,14 @@
+{
+    "patient_id": "test_doc_1",
+    "vitals": {
+        "heart_rate": 130,
+        "spo2": 85,
+        "temperature": 37,
+        "systolic_bp": 80,
+        "diastolic_bp": 50
+    },
+    "device": {
+        "battery": 50,
+        "connected": true
+    }
+}

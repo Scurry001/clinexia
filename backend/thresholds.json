@@ -1,0 +1,22 @@
+{
+    "heart_rate": {
+        "min": 50,
+        "max": 100
+    },
+    "spo2": {
+        "min": 92,
+        "max": 100
+    },
+    "temperature": {
+        "min": 35,
+        "max": 38
+    },
+    "systolic_bp": {
+        "min": 90,
+        "max": 140
+    },
+    "diastolic_bp": {
+        "min": 60,
+        "max": 90
+    }
+}

@@ -1,0 +1,14 @@
+{
+    "patient_id": "test_nurse_1",
+    "vitals": {
+        "heart_rate": 110,
+        "spo2": 98,
+        "temperature": 37,
+        "systolic_bp": 120,
+        "diastolic_bp": 80
+    },
+    "device": {
+        "battery": 50,
+        "connected": true
+    }
+}
