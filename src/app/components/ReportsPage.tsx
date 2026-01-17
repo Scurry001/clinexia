@@ -1,23 +1,66 @@
-import { useState } from 'react';
-import { FileText, Calendar, User, CheckCircle, Clock, TrendingUp, FileBarChart, Activity, ArrowLeft } from 'lucide-react';
-import { mockMedicalReports, mockPatients, type MedicalReport } from '@/data/mockData';
+import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import { FileText, Calendar, User, CheckCircle, Clock, TrendingUp, FileBarChart, Activity, ArrowLeft, Plus, X } from 'lucide-react';
+import { type MedicalReport, type Patient } from '@/data/mockData';
 
 export function ReportsPage() {
+  const [reports, setReports] = useState<MedicalReport[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedReport, setSelectedReport] = useState<MedicalReport | null>(null);
   const [filterStatus, setFilterStatus] = useState<'All' | 'Completed' | 'Pending'>('All');
+  const [patients, setPatients] = useState<Patient[]>([]);
 
-  // Calculate statistics
-  const totalReports = mockMedicalReports.length;
-  const completedReports = mockMedicalReports.filter(r => r.status === 'Completed').length;
-  const pendingReports = mockMedicalReports.filter(r => r.status === 'Pending').length;
-  const uniquePatients = new Set(mockMedicalReports.map(r => r.patientId)).size;
-  
-  // Get reports from this week
+  // Create Report Modal State
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newReport, setNewReport] = useState({
+    patientId: '',
+    title: '',
+    content: '',
+    type: 'Clinical Summary' as any
+  });
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [rRes, pRes] = await Promise.all([
+          fetch('/api/reports'),
+          fetch('/api/patients')
+        ]);
+        const rData = await rRes.json();
+        const pData = await pRes.json();
+
+        setReports(rData.map((r: any) => ({
+          ...r,
+          generatedDate: new Date(r.generatedDate)
+        })));
+        setPatients(pData);
+      } catch (error) {
+        console.error("Failed to fetch reports:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  const location = useLocation();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const pid = params.get('createForPatientId');
+    if (pid) {
+      setNewReport(prev => ({ ...prev, patientId: pid }));
+      setShowCreateModal(true);
+    }
+  }, [location]);
+
+  const totalReports = reports.length;
+  const pendingReports = reports.filter(r => r.status === 'Pending').length;
+  const uniquePatients = new Set(reports.map(r => r.patientId)).size;
+
   const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const reportsThisWeek = mockMedicalReports.filter(r => r.generatedDate >= oneWeekAgo).length;
+  const reportsThisWeek = reports.filter(r => r.generatedDate >= oneWeekAgo).length;
 
-  // Filter reports
-  const filteredReports = mockMedicalReports.filter(report => {
+  const filteredReports = reports.filter(report => {
     if (filterStatus === 'All') return true;
     return report.status === filterStatus;
   });
@@ -31,22 +74,109 @@ export function ReportsPage() {
   };
 
   const handleExaminePatient = (patientId: string) => {
-    // Navigate to patient detail page
     console.log('Examining patient:', patientId);
   };
 
+  const handleCompleteReport = async (reportId: string) => {
+    const report = reports.find(r => r.id === reportId);
+    if (!report) return;
+
+    const updatedReport = {
+      ...report,
+      status: 'Completed' as const,
+    };
+
+    try {
+      const response = await fetch('/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedReport)
+      });
+
+      if (response.ok) {
+        setReports(prev => prev.map(r => r.id === reportId ? updatedReport : r));
+        setSelectedReport(updatedReport);
+      } else {
+        alert("Failed to update report status on server.");
+      }
+    } catch (e) {
+      console.error("Failed to update report:", e);
+    }
+  };
+
+  const handleSaveReport = async () => {
+    if (!newReport.patientId || !newReport.title || !newReport.content) {
+      alert("Please fill in all required fields.");
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...newReport,
+          status: 'Pending'
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setReports(prev => [{ ...data.report, generatedDate: new Date(data.report.generatedDate) }, ...prev]);
+        setShowCreateModal(false);
+        setNewReport({
+          patientId: '',
+          title: '',
+          content: '',
+          type: 'Clinical Summary'
+        });
+        alert("Report created successfully.");
+      } else {
+        alert("Failed to create report.");
+      }
+    } catch (e) {
+      console.error("Error creating report:", e);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
   if (selectedReport) {
-    return <ReportDetailView report={selectedReport} onBack={handleBackToList} onExamine={handleExaminePatient} />;
+    return (
+      <ReportDetailView
+        report={selectedReport}
+        onBack={handleBackToList}
+        onExamine={handleExaminePatient}
+        onComplete={handleCompleteReport}
+      />
+    );
   }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header */}
-      <div className="animate-in slide-in-from-top-4 duration-500">
-        <h1 className="text-2xl lg:text-3xl font-semibold text-[#0F172A] mb-2">
-          Medical Reports
-        </h1>
-        <p className="text-[#64748B]">Review patient reports and medical examinations</p>
+      <div className="animate-in slide-in-from-top-4 duration-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl lg:text-3xl font-semibold text-[#0F172A] mb-2">
+            Medical Reports
+          </h1>
+          <p className="text-[#64748B]">
+            Access and manage all patient medical documentation
+          </p>
+        </div>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-300"
+        >
+          <Plus className="w-5 h-5" />
+          Create New Report
+        </button>
       </div>
 
       {/* Summary Statistics Cards */}
@@ -108,31 +238,28 @@ export function ReportsPage() {
       <div className="flex gap-3 flex-wrap animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ animationDelay: '400ms' }}>
         <button
           onClick={() => setFilterStatus('All')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-            filterStatus === 'All'
-              ? 'bg-[#3B82F6] text-white shadow-md'
-              : 'bg-white text-[#64748B] border border-gray-200 hover:border-[#3B82F6] hover:text-[#3B82F6]'
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${filterStatus === 'All'
+            ? 'bg-[#3B82F6] text-white shadow-md'
+            : 'bg-white text-[#64748B] border border-gray-200 hover:border-[#3B82F6] hover:text-[#3B82F6]'
+            }`}
         >
           All Reports
         </button>
         <button
           onClick={() => setFilterStatus('Completed')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-            filterStatus === 'Completed'
-              ? 'bg-[#22C55E] text-white shadow-md'
-              : 'bg-white text-[#64748B] border border-gray-200 hover:border-[#22C55E] hover:text-[#22C55E]'
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${filterStatus === 'Completed'
+            ? 'bg-[#22C55E] text-white shadow-md'
+            : 'bg-white text-[#64748B] border border-gray-200 hover:border-[#22C55E] hover:text-[#22C55E]'
+            }`}
         >
           Completed
         </button>
         <button
           onClick={() => setFilterStatus('Pending')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-            filterStatus === 'Pending'
-              ? 'bg-orange-500 text-white shadow-md'
-              : 'bg-white text-[#64748B] border border-gray-200 hover:border-orange-500 hover:text-orange-500'
-          }`}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${filterStatus === 'Pending'
+            ? 'bg-orange-500 text-white shadow-md'
+            : 'bg-white text-[#64748B] border border-gray-200 hover:border-orange-500 hover:text-orange-500'
+            }`}
         >
           Pending
         </button>
@@ -141,7 +268,7 @@ export function ReportsPage() {
       {/* Recent Reports List */}
       <div className="space-y-4">
         <h2 className="text-xl font-semibold text-[#0F172A]">Recent Reports</h2>
-        
+
         <div className="space-y-4">
           {filteredReports.map((report, index) => (
             <div
@@ -153,18 +280,16 @@ export function ReportsPage() {
               {/* Report Header */}
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-4">
                 <div className="flex items-start gap-4">
-                  <div className={`p-3 rounded-xl ${
-                    report.status === 'Completed' 
-                      ? 'bg-green-100' 
-                      : 'bg-orange-100'
-                  }`}>
-                    <FileBarChart className={`w-6 h-6 ${
-                      report.status === 'Completed'
-                        ? 'text-[#22C55E]'
-                        : 'text-orange-500'
-                    }`} />
+                  <div className={`p-3 rounded-xl ${report.status === 'Completed'
+                    ? 'bg-green-100'
+                    : 'bg-orange-100'
+                    }`}>
+                    <FileBarChart className={`w-6 h-6 ${report.status === 'Completed'
+                      ? 'text-[#22C55E]'
+                      : 'text-orange-500'
+                      }`} />
                   </div>
-                  
+
                   <div className="space-y-1">
                     <h3 className="text-lg font-semibold text-[#0F172A]">
                       {report.title}
@@ -186,11 +311,10 @@ export function ReportsPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap ${
-                    report.status === 'Completed'
-                      ? 'bg-[#DCFCE7] text-[#22C55E]'
-                      : 'bg-orange-50 text-orange-500'
-                  }`}>
+                  <span className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap ${report.status === 'Completed'
+                    ? 'bg-[#DCFCE7] text-[#22C55E]'
+                    : 'bg-orange-50 text-orange-500'
+                    }`}>
                     {report.status === 'Completed' ? (
                       <span className="flex items-center gap-1.5">
                         <CheckCircle className="w-4 h-4" />
@@ -230,18 +354,103 @@ export function ReportsPage() {
           )}
         </div>
       </div>
+
+      {/* Create Report Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col max-h-[90vh]">
+            <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
+                  <FileText className="text-blue-600 w-6 h-6" />
+                </div>
+                <h3 className="text-xl font-bold text-[#0F172A]">Generate New Report</h3>
+              </div>
+              <button onClick={() => setShowCreateModal(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                <X className="w-6 h-6 text-[#64748B]" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-sm font-bold text-[#64748B]">Patient *</label>
+                  <select
+                    className="w-full px-4 py-2 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-400 bg-white"
+                    value={newReport.patientId}
+                    onChange={e => setNewReport({ ...newReport, patientId: e.target.value })}
+                  >
+                    <option value="">Select Patient</option>
+                    {patients.map(p => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-bold text-[#64748B]">Report Type</label>
+                  <select
+                    className="w-full px-4 py-2 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-400 bg-white"
+                    value={newReport.type}
+                    onChange={e => setNewReport({ ...newReport, type: e.target.value as any })}
+                  >
+                    <option value="Clinical Summary">Clinical Summary</option>
+                    <option value="Lab Results Analysis">Lab Results Analysis</option>
+                    <option value="Discharge Summary">Discharge Summary</option>
+                    <option value="Progress Note">Progress Note</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-sm font-bold text-[#64748B]">Report Title *</label>
+                <input
+                  className="w-full px-4 py-2 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-400"
+                  placeholder="e.g. Weekly Neurological Assessment"
+                  value={newReport.title}
+                  onChange={e => setNewReport({ ...newReport, title: e.target.value })}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-sm font-bold text-[#64748B]">Content *</label>
+                <textarea
+                  className="w-full px-4 py-2 border-2 border-gray-100 rounded-xl outline-none focus:border-blue-400 h-48 resize-none"
+                  placeholder="Detailed findings and recommendations..."
+                  value={newReport.content}
+                  onChange={e => setNewReport({ ...newReport, content: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="p-6 border-t border-gray-100 bg-gray-50 flex gap-3">
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="flex-1 py-3 border-2 border-gray-100 rounded-xl font-bold text-[#64748B] hover:bg-white"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveReport}
+                className="flex-1 py-3 bg-blue-600 text-white rounded-xl font-bold shadow-lg hover:bg-blue-700 transition-colors"
+              >
+                Create Report
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function ReportDetailView({ 
-  report, 
+function ReportDetailView({
+  report,
   onBack,
-  onExamine 
-}: { 
-  report: MedicalReport; 
+  onExamine,
+  onComplete
+}: {
+  report: MedicalReport;
   onBack: () => void;
   onExamine: (patientId: string) => void;
+  onComplete: (reportId: string) => void;
 }) {
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -261,7 +470,7 @@ function ReportDetailView({
             <h1 className="text-2xl lg:text-3xl font-semibold text-[#0F172A]">
               {report.title}
             </h1>
-            
+
             <div className="flex flex-wrap items-center gap-4 text-sm">
               <div className="flex items-center gap-2">
                 <User className="w-5 h-5 text-[#3B82F6]" />
@@ -270,12 +479,12 @@ function ReportDetailView({
                   {report.patientId}
                 </span>
               </div>
-              
+
               <div className="flex items-center gap-2 text-[#64748B]">
                 <Calendar className="w-4 h-4" />
-                <span>Generated: {new Date(report.generatedDate).toLocaleDateString('en-US', { 
-                  year: 'numeric', 
-                  month: 'long', 
+                <span>Generated: {new Date(report.generatedDate).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'long',
                   day: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit'
@@ -295,11 +504,10 @@ function ReportDetailView({
           </div>
 
           <div className="flex flex-col items-start lg:items-end gap-3">
-            <span className={`px-5 py-2 rounded-full text-sm font-semibold ${
-              report.status === 'Completed'
-                ? 'bg-[#DCFCE7] text-[#22C55E]'
-                : 'bg-orange-50 text-orange-500'
-            }`}>
+            <span className={`px-5 py-2 rounded-full text-sm font-semibold ${report.status === 'Completed'
+              ? 'bg-[#DCFCE7] text-[#22C55E]'
+              : 'bg-orange-50 text-orange-500'
+              }`}>
               {report.status === 'Completed' ? (
                 <span className="flex items-center gap-2">
                   <CheckCircle className="w-4 h-4" />
@@ -337,16 +545,14 @@ function ReportDetailView({
         {report.content.criticalObservations && (
           <div className="bg-white rounded-xl lg:rounded-2xl p-6 shadow-sm border border-gray-100 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ animationDelay: '200ms' }}>
             <div className="flex items-center gap-3 mb-4">
-              <div className={`p-2 rounded-lg ${
-                report.content.criticalObservations.toLowerCase().includes('no critical')
-                  ? 'bg-green-100'
-                  : 'bg-red-100'
-              }`}>
-                <FileBarChart className={`w-5 h-5 ${
-                  report.content.criticalObservations.toLowerCase().includes('no critical')
-                    ? 'text-[#22C55E]'
-                    : 'text-red-500'
-                }`} />
+              <div className={`p-2 rounded-lg ${report.content.criticalObservations.toLowerCase().includes('no critical')
+                ? 'bg-green-100'
+                : 'bg-red-100'
+                }`}>
+                <FileBarChart className={`w-5 h-5 ${report.content.criticalObservations.toLowerCase().includes('no critical')
+                  ? 'text-[#22C55E]'
+                  : 'text-red-500'
+                  }`} />
               </div>
               <h3 className="text-lg font-semibold text-[#0F172A]">Critical Observations</h3>
             </div>
@@ -389,19 +595,24 @@ function ReportDetailView({
 
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ animationDelay: '500ms' }}>
-        <button
-          onClick={() => onExamine(report.patientId)}
-          disabled={report.status === 'Pending'}
-          className={`flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium transition-all duration-300 ${
-            report.status === 'Completed'
-              ? 'bg-[#3B82F6] text-white hover:bg-[#2563EB] shadow-md hover:shadow-lg'
-              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-          }`}
-        >
-          <User className="w-5 h-5" />
-          Examine Patient
-        </button>
-        
+        {report.status === 'Pending' ? (
+          <button
+            onClick={() => onComplete(report.id)}
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium bg-[#22C55E] text-white hover:bg-[#16A34A] shadow-md hover:shadow-lg transition-all duration-300"
+          >
+            <CheckCircle className="w-5 h-5" />
+            Mark as Completed
+          </button>
+        ) : (
+          <button
+            onClick={() => onExamine(report.patientId)}
+            className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium bg-[#3B82F6] text-white hover:bg-[#2563EB] shadow-md hover:shadow-lg transition-all duration-300"
+          >
+            <User className="w-5 h-5" />
+            Examine Patient
+          </button>
+        )}
+
         <button
           onClick={() => onExamine(report.patientId)}
           className="flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-medium border-2 border-[#3B82F6] text-[#3B82F6] hover:bg-[#3B82F6] hover:text-white transition-all duration-300"

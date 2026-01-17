@@ -1,15 +1,15 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Heart, Droplet, Thermometer, Activity, AlertTriangle, AlertCircle, Volume2, VolumeX, UserPlus, CheckCircle } from 'lucide-react';
-import { mockPatients, generateLiveVitalsHistory, getVitalStatus } from '@/data/mockData';
+import { Heart, Thermometer, Activity, AlertTriangle, AlertCircle, Volume2, VolumeX, UserPlus, CheckCircle } from 'lucide-react';
+import { getVitalStatus } from '@/data/mockData';
 import alertSound from '@/audio/alarm-327234.mp3';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { Patient } from '@/data/mockData';
 
 interface VitalData {
   heartRate: number;
   spo2: number;
   temperature: number;
-  timestamp: string;
+  timestamp: number;
 }
 
 interface Alert {
@@ -22,13 +22,32 @@ interface Alert {
 
 
 export function NurseDashboard() {
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
+
   // Show ALL patients, sorted by critical condition
-  const allPatients = useMemo(() => [...mockPatients].sort((a, b) => {
+  const allPatients = useMemo(() => [...patients].sort((a, b) => {
     const statusPriority: Record<Patient['status'], number> = { 'Critical': 0, 'Recovering': 1, 'Stable': 2 };
     return statusPriority[a.status] - statusPriority[b.status];
-  }), []);
+  }), [patients]);
 
   const allPatientIds = useMemo(() => allPatients.map((p: Patient) => p.id), [allPatients]);
+
+  // Fetch Patients
+  useEffect(() => {
+    const fetchPatients = async () => {
+      try {
+        const response = await fetch('/api/patients');
+        const data = await response.json();
+        setPatients(data);
+      } catch (error) {
+        console.error("Failed to fetch patients:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatients();
+  }, []);
 
   // Audio Ref for persistent control
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -55,7 +74,7 @@ export function NurseDashboard() {
   // Notify Doctor - Persist to Backend
   const handleNotifyDoctor = async (patientId: string, alertMsg: string) => {
     try {
-      await fetch('http://127.0.0.1:5000/api/nurse/notify', {
+      await fetch('/api/nurse/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patient_id: patientId, message: alertMsg })
@@ -75,7 +94,7 @@ export function NurseDashboard() {
   // Mark Treated - Persist to Backend
   const handleMarkTreated = async (patientId: string) => {
     try {
-      await fetch('http://127.0.0.1:5000/api/nurse/treat', {
+      await fetch('/api/nurse/treat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ patient_id: patientId })
@@ -89,13 +108,17 @@ export function NurseDashboard() {
   };
 
   useEffect(() => {
-    // Initialize live vitals for ALL patients
-    const initialVitals: Record<string, any> = {};
-    allPatientIds.forEach((id: string) => {
-      const history = generateLiveVitalsHistory(id);
-      initialVitals[id] = history[history.length - 1];
-    });
-    setLiveVitals(initialVitals);
+    const fetchLatestVitals = async () => {
+      try {
+        const response = await fetch('/api/monitoring/all_vitals');
+        const data = await response.json();
+        setLiveVitals(data);
+        return data;
+      } catch (error) {
+        console.error("Failed to fetch latest vitals:", error);
+        return null;
+      }
+    };
 
     const checkAlerts = async (currentVitals: Record<string, any>) => {
       const newAlerts: any[] = [];
@@ -104,7 +127,7 @@ export function NurseDashboard() {
         if (!vitals) return;
 
         try {
-          const response = await fetch('http://127.0.0.1:5000/api/check_alerts', {
+          const response = await fetch('/api/check_alerts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -128,7 +151,7 @@ export function NurseDashboard() {
               newAlerts.push({
                 ...alert,
                 patientId: id,
-                patientName: mockPatients.find((p: Patient) => p.id === id)?.name,
+                patientName: patients.find((p: Patient) => p.id === id)?.name,
                 isTreated: isTreated
               });
             });
@@ -182,20 +205,12 @@ export function NurseDashboard() {
     };
 
     // Simulate live updates
-    const interval = setInterval(() => {
-      let currentVitalsSnapshot: Record<string, any> = {};
-      setLiveVitals((prev) => {
-        const updated = { ...prev };
-        allPatientIds.forEach((id: string) => {
-          const history = generateLiveVitalsHistory(id);
-          updated[id] = history[history.length - 1];
-        });
-        currentVitalsSnapshot = updated;
-        return updated;
-      });
-      // Check alerts after updating vitals
-      checkAlerts(currentVitalsSnapshot);
-    }, 2000);
+    const interval = setInterval(async () => {
+      const currentVitals = await fetchLatestVitals();
+      if (currentVitals) {
+        checkAlerts(currentVitals);
+      }
+    }, 3000);
 
     return () => clearInterval(interval);
   }, [allPatientIds, isMuted, treatedPatients, notifiedAlerts]); // Added dependencies properly
@@ -212,6 +227,14 @@ export function NurseDashboard() {
     };
     return roomMap[patientId] || '000';
   };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-[#3B82F6] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -342,9 +365,9 @@ export function NurseDashboard() {
           const vitals = liveVitals[patient.id];
           if (!vitals) return null;
 
-          const hrStatus = getVitalStatus('heartRate', vitals.heartRate);
-          const spo2Status = getVitalStatus('spo2', vitals.spo2);
-          const tempStatus = getVitalStatus('temperature', vitals.temperature);
+          getVitalStatus('heartRate', vitals.heartRate);
+          getVitalStatus('spo2', vitals.spo2);
+          getVitalStatus('temperature', vitals.temperature);
 
           return (
             <div
@@ -503,30 +526,26 @@ function MiniVitalGraph({
   const [data, setData] = useState<any[]>([]);
 
   useEffect(() => {
-    const history = generateLiveVitalsHistory(patientId);
-    const chartData = history.slice(-15).map((item: VitalData) => ({
-      time: new Date(item.timestamp).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }),
-      value: item[vitalType],
-    }));
-    setData(chartData);
+    const fetchHistory = async () => {
+      try {
+        const response = await fetch(`/api/patients/${patientId}/vitals/history`);
+        const history = await response.json();
+        const chartData = history.slice(-15).map((item: any) => ({
+          time: new Date(item.timestamp).toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+          value: item[vitalType === 'heartRate' ? 'heartRate' : vitalType === 'spo2' ? 'spo2' : 'temperature'],
+        }));
+        setData(chartData);
+      } catch (e) {
+        console.error("Failed to fetch history for graph:", e);
+      }
+    };
 
-    const interval = setInterval(() => {
-      const newHistory = generateLiveVitalsHistory(patientId);
-      const newChartData = newHistory.slice(-15).map((item: VitalData) => ({
-        time: new Date(item.timestamp).toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        value: item[vitalType],
-      }));
-      setData(newChartData);
-
-    }, 2000);
+    fetchHistory();
+    const interval = setInterval(fetchHistory, 5000);
 
     return () => clearInterval(interval);
   }, [patientId, vitalType]);
@@ -546,3 +565,4 @@ function MiniVitalGraph({
     </ResponsiveContainer>
   );
 }
+

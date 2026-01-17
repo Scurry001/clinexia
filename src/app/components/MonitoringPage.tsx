@@ -1,7 +1,48 @@
 import { Activity, AlertTriangle } from 'lucide-react';
-import { mockPatients, mockDailyVitals } from '@/data/mockData';
+import { type Patient } from '@/data/mockData';
+import { useState, useEffect } from 'react';
 
 export function MonitoringPage() {
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [latestVitals, setLatestVitals] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    const fetchPatients = async () => {
+      try {
+        const response = await fetch('/api/patients');
+        const data = await response.json();
+        setPatients(data);
+      } catch (error) {
+        console.error("Failed to fetch patients:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    const fetchLatestVitals = async () => {
+      try {
+        const response = await fetch('/api/monitoring/all_vitals');
+        const data = await response.json();
+        setLatestVitals(data);
+      } catch (error) {
+        console.error("Failed to fetch latest vitals:", error);
+      }
+    };
+
+    fetchPatients();
+    fetchLatestVitals();
+    const interval = setInterval(fetchLatestVitals, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -23,7 +64,7 @@ export function MonitoringPage() {
               Active Monitoring Status
             </h2>
             <p className="text-[#64748B]">
-              All patients are being actively monitored. 2 patients require immediate attention.
+              All patients are being actively monitored. {patients.filter(p => p.status === 'Critical').length} patients require immediate attention.
             </p>
           </div>
         </div>
@@ -31,9 +72,9 @@ export function MonitoringPage() {
 
       {/* Patient monitoring grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
-        {mockPatients.map((patient) => {
-          const vitals = mockDailyVitals[patient.id]?.afternoon;
-          
+        {patients.map((patient) => {
+          const vitals = latestVitals[patient.id] || { heartRate: '--', spo2: '--', temperature: '--' };
+
           return (
             <div
               key={patient.id}
@@ -51,13 +92,12 @@ export function MonitoringPage() {
                   </div>
                 </div>
                 <span
-                  className={`text-xs font-medium px-2 py-1 rounded-full ${
-                    patient.status === 'Stable'
-                      ? 'bg-[#DCFCE7] text-[#22C55E]'
-                      : patient.status === 'Critical'
+                  className={`text-xs font-medium px-2 py-1 rounded-full ${patient.status === 'Stable'
+                    ? 'bg-[#DCFCE7] text-[#22C55E]'
+                    : patient.status === 'Critical'
                       ? 'bg-red-50 text-red-500'
                       : 'bg-orange-50 text-orange-500'
-                  }`}
+                    }`}
                 >
                   {patient.status}
                 </span>

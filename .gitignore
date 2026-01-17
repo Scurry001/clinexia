@@ -1,1 +1,3 @@
 node_modules
+.env
+sos_logs_dump.json

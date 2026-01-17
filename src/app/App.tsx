@@ -1,173 +1,217 @@
-import { useState } from 'react';
-import { Sidebar } from '@/app/components/Sidebar';
-import { HomePage } from '@/app/components/HomePage';
-import { LoginPage } from '@/app/components/LoginPage';
-import { DoctorDashboard } from '@/app/components/DoctorDashboard';
-import { NurseDashboard } from '@/app/components/NurseDashboard';
-import { ReceptionistDashboard } from '@/app/components/ReceptionistDashboard';
-import { PatientsPage } from '@/app/components/PatientsPage';
-import { PatientDetailDoctor } from '@/app/components/PatientDetailDoctor';
-import { PatientDetailNurse } from '@/app/components/PatientDetailNurse';
-import { NotificationsPage } from '@/app/components/NotificationsPage';
-import { SettingsPage } from '@/app/components/SettingsPage';
-import { ReportsPage } from '@/app/components/ReportsPage';
-import { MonitoringPage } from '@/app/components/MonitoringPage';
-import { ChatbotButton } from '@/app/components/ChatbotButton';
-import { MedicationManagementPage } from '@/app/components/MedicationManagementPage';
-
-type Page = 'overview' | 'patients' | 'reports' | 'monitoring' | 'notifications' | 'settings' | 'patient-detail' | 'medications';
+import { useState, useEffect } from 'react';
+import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { Sidebar } from '../app/components/Sidebar';
+import { HomePage } from '../app/components/HomePage';
+import { LoginPage } from '../app/components/LoginPage';
+import { DoctorDashboard } from '../app/components/DoctorDashboard';
+import { NurseDashboard } from '../app/components/NurseDashboard';
+import { ReceptionistDashboard } from '../app/components/ReceptionistDashboard';
+import { PatientsPage } from '../app/components/PatientsPage';
+import { PatientDetailDoctor } from '../app/components/PatientDetailDoctor';
+import { PatientDetailNurse } from '../app/components/PatientDetailNurse';
+import { NotificationsPage } from '../app/components/NotificationsPage';
+import { SettingsPage } from '../app/components/SettingsPage';
+import { ReportsPage } from '../app/components/ReportsPage';
+import { MonitoringPage } from '../app/components/MonitoringPage';
+import { ChatbotButton } from '../app/components/ChatbotButton';
+import { MedicationManagementPage } from '../app/components/MedicationManagementPage';
 
 export default function App() {
-  const [showHomePage, setShowHomePage] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userRole, setUserRole] = useState<'doctor' | 'nurse' | 'receptionist' | null>(null);
-  const [selectedRole, setSelectedRole] = useState<'doctor' | 'nurse' | 'receptionist' | null>(null);
-  const [currentPage, setCurrentPage] = useState<Page>('overview');
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetch('/api/simulate_welcome_alert', { method: 'POST' })
+        .catch(err => console.error("Failed to trigger welcome alert:", err));
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, []);
 
   const handleNavigateToLogin = (role?: 'doctor' | 'nurse' | 'receptionist') => {
-    setShowHomePage(false);
-    if (role) {
-      setSelectedRole(role);
-    }
+    navigate(role ? `/login?role=${role}` : '/login');
   };
 
   const handleLogin = (role: 'doctor' | 'nurse' | 'receptionist') => {
     setUserRole(role);
     setIsLoggedIn(true);
-    setCurrentPage('overview');
+    if (role === 'receptionist') {
+      navigate('/receptionist');
+    } else {
+      navigate('/overview');
+    }
   };
 
   const handleLogout = () => {
     setIsLoggedIn(false);
     setUserRole(null);
-    setCurrentPage('overview');
-    setSelectedPatientId(null);
-    setShowHomePage(true);
+    navigate('/');
   };
 
   const handleBackToHome = () => {
-    setShowHomePage(true);
-    setSelectedRole(null);
+    navigate('/');
   };
 
   const handleNavigate = (page: string) => {
-    setCurrentPage(page as Page);
-    if (page !== 'patient-detail') {
-      setSelectedPatientId(null);
-    }
+    navigate(`/${page}`);
   };
 
   const handleSelectPatient = (patientId: string) => {
-    setSelectedPatientId(patientId);
-    setCurrentPage('patient-detail');
+    navigate(`/patients/${patientId}`);
   };
 
   const handleBackFromPatient = () => {
-    setSelectedPatientId(null);
-    setCurrentPage('patients');
+    navigate('/patients');
   };
 
-  // Home screen
-  if (showHomePage) {
-    return <HomePage onNavigateToLogin={handleNavigateToLogin} />;
-  }
+  // Determine if sidebar should be shown
+  const isAuthRoute = location.pathname === '/' || location.pathname === '/login' || location.pathname === '/receptionist';
+  const showSidebar = isLoggedIn && !isAuthRoute;
 
-  // Login screen
-  if (!isLoggedIn || !userRole) {
-    return <LoginPage onLogin={handleLogin} selectedRole={selectedRole} onBackToHome={handleBackToHome} />;
-  }
-
-  // Receptionist Dashboard (no sidebar, standalone page)
-  if (userRole === 'receptionist') {
-    return <ReceptionistDashboard onLogout={handleLogout} />;
-  }
-
-  // Main application
-  return (
+  // Layout wrapper for authenticated dashboard pages
+  const DashboardLayout = ({ children }: { children: React.ReactNode }) => (
     <div className={userRole === 'nurse' ? 'min-h-screen bg-gradient-to-br from-purple-50/30 via-[#F9FAFB] to-teal-50/30' : 'min-h-screen bg-[#F9FAFB]'}>
-      {/* Sidebar */}
       <Sidebar
-        currentPage={currentPage}
+        currentPage={location.pathname.substring(1).split('/')[0] || 'overview'}
         onNavigate={handleNavigate}
-        userRole={userRole}
+        userRole={userRole as 'doctor' | 'nurse'}
       />
-
-      {/* Main content */}
       <main className="lg:ml-64 min-h-screen transition-all duration-300">
         <div className="p-4 lg:p-8 pt-20 lg:pt-8">
-          {/* Overview page */}
-          {currentPage === 'overview' && (
+          {children}
+        </div>
+      </main>
+      <ChatbotButton />
+    </div>
+  );
+
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage onNavigateToLogin={handleNavigateToLogin} />} />
+
+      <Route path="/login" element={
+        <LoginPage
+          onLogin={handleLogin}
+          selectedRole={new URLSearchParams(location.search).get('role') as any}
+          onBackToHome={handleBackToHome}
+        />
+      } />
+
+      {/* Receptionist Route - Standalone */}
+      <Route path="/receptionist" element={
+        isLoggedIn && userRole === 'receptionist' ? (
+          <ReceptionistDashboard onLogout={handleLogout} />
+        ) : (
+          <Navigate to="/login?role=receptionist" />
+        )
+      } />
+
+      {/* Dashboard Routes */}
+      <Route path="/overview" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               {userRole === 'doctor' && <DoctorDashboard onNavigate={handleNavigate} />}
               {userRole === 'nurse' && <NurseDashboard />}
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Patients page */}
-          {currentPage === 'patients' && (
+      <Route path="/patients" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <PatientsPage onSelectPatient={handleSelectPatient} />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Patient detail page */}
-          {currentPage === 'patient-detail' && selectedPatientId && (
+      <Route path="/patients/:id" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-right-4 duration-500">
-              {userRole === 'doctor' && (
-                <PatientDetailDoctor
-                  patientId={selectedPatientId}
-                  onBack={handleBackFromPatient}
-                />
-              )}
-              {userRole === 'nurse' && (
-                <PatientDetailNurse
-                  patientId={selectedPatientId}
-                  onBack={handleBackFromPatient}
-                />
-              )}
+              {/* Wrapper to extract ID from URL param if needed, or pass selectedPatientId state if persisting */}
+              {/* Using a wrapper component to extract params would be cleaner, but simple inline here */}
+              <PatientDetailWrapper
+                userRole={userRole}
+                onBack={handleBackFromPatient}
+              />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Medications page */}
-          {currentPage === 'medications' && (
+      <Route path="/medications" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <MedicationManagementPage userRole={userRole} />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Reports page */}
-          {currentPage === 'reports' && (
+      <Route path="/reports" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <ReportsPage />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Monitoring page */}
-          {currentPage === 'monitoring' && (
+      <Route path="/monitoring" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <MonitoringPage />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Notifications page */}
-          {currentPage === 'notifications' && (
+      <Route path="/notifications" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <NotificationsPage />
             </div>
-          )}
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-          {/* Settings page */}
-          {currentPage === 'settings' && (
+      <Route path="/settings" element={
+        isLoggedIn ? (
+          <DashboardLayout>
             <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
               <SettingsPage userRole={userRole} onLogout={handleLogout} />
             </div>
-          )}
-        </div>
-      </main>
+          </DashboardLayout>
+        ) : <Navigate to="/" />
+      } />
 
-      {/* Chatbot Button - Available on all pages */}
-      <ChatbotButton />
-    </div>
+      {/* Catch all redirect */}
+      <Route path="*" element={<Navigate to="/" />} />
+    </Routes>
   );
+}
+
+// Helper to extract params
+import { useParams } from 'react-router-dom';
+function PatientDetailWrapper({ userRole, onBack }: { userRole: any, onBack: () => void }) {
+  const { id } = useParams();
+  if (!id) return null;
+
+  if (userRole === 'doctor') {
+    return <PatientDetailDoctor patientId={id} onBack={onBack} />;
+  }
+  if (userRole === 'nurse') {
+    return <PatientDetailNurse patientId={id} onBack={onBack} />;
+  }
+  return null;
 }

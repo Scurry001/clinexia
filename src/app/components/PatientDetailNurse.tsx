@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { ArrowLeft, Heart, Droplet, Thermometer, Activity, User, AlertCircle, AlertTriangle, CheckCircle, Info } from 'lucide-react';
-import { mockPatients, generateLiveVitalsHistory, getVitalStatus } from '@/data/mockData';
+import { Patient, getVitalStatus } from '@/data/mockData';
 import { Button } from '@/app/components/ui/button';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
+import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 
 interface PatientDetailNurseProps {
   patientId: string;
@@ -10,56 +10,84 @@ interface PatientDetailNurseProps {
 }
 
 export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProps) {
-  const patient = mockPatients.find((p) => p.id === patientId);
-  const [liveVitals, setLiveVitals] = useState<any>(null);
-  const [patientStatus, setPatientStatus] = useState(patient?.status || 'Stable');
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [history, setHistory] = useState<any[]>([]);
+  const [patientStatus, setPatientStatus] = useState<Patient['status']>('Stable');
 
   useEffect(() => {
-    if (!patient) return;
+    const fetchPatientData = async () => {
+      try {
+        const response = await fetch(`/api/patients/${patientId}`);
+        const data = await response.json();
+        if (data.error) {
+          setPatient(null);
+        } else {
+          setPatient(data);
+          setPatientStatus(data.status);
+        }
+      } catch (error) {
+        console.error("Failed to fetch patient detail:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatientData();
+  }, [patientId]);
 
-    // Initialize live vitals
-    const history = generateLiveVitalsHistory(patientId);
-    setLiveVitals(history[history.length - 1]);
+  useEffect(() => {
+    if (!patientId) return;
 
-    // Simulate live updates every 3 seconds
-    const interval = setInterval(() => {
-      const newHistory = generateLiveVitalsHistory(patientId);
-      setLiveVitals(newHistory[newHistory.length - 1]);
-    }, 3000);
+    const fetchHistory = async () => {
+      try {
+        const response = await fetch(`/api/patients/${patientId}/vitals/history`);
+        const data = await response.json();
+        setHistory(data);
+      } catch (error) {
+        console.error("Failed to fetch vital history:", error);
+      }
+    };
 
+    fetchHistory();
+    const interval = setInterval(fetchHistory, 3000);
     return () => clearInterval(interval);
-  }, [patientId, patient]);
+  }, [patientId]);
 
-  if (!patient || !liveVitals) {
+  if (loading || history.length === 0) {
     return (
-      <div className="text-center py-12">
-        <p className="text-[#64748B]">Loading patient data...</p>
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-[#3B82F6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
-  const hrStatus = getVitalStatus('heartRate', liveVitals.heartRate);
-  const spo2Status = getVitalStatus('spo2', liveVitals.spo2);
-  const tempStatus = getVitalStatus('temperature', liveVitals.temperature);
+  if (!patient) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300 text-center py-12">
+        <Button onClick={onBack} variant="ghost" className="mb-4">
+          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Patients
+        </Button>
+        <p className="text-[#64748B]">Patient not found.</p>
+      </div>
+    );
+  }
+
+  const liveVitals = history[history.length - 1];
 
   const handleMarkStable = () => {
     setPatientStatus('Stable');
-    // In a real app, this would update the backend
   };
 
   const handleReportCritical = () => {
     setPatientStatus('Critical');
-    // In a real app, this would update the backend
   };
 
   const handleMarkAttended = () => {
-    // In a real app, this would log attendance
     alert('Marked as attended');
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Back button with Nurse Theme */}
       <Button
         onClick={onBack}
         variant="ghost"
@@ -70,10 +98,8 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
       </Button>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Sidebar - Patient Info Card with Nurse Theme */}
         <div className="lg:col-span-4 xl:col-span-3 space-y-6">
           <div className="bg-gradient-to-br from-white to-purple-50 rounded-xl lg:rounded-2xl p-6 shadow-md border-2 border-purple-200 hover:shadow-xl transition-all duration-300 sticky top-6">
-            {/* Patient Avatar */}
             <div className="flex flex-col items-center mb-6">
               <div className="w-20 h-20 bg-gradient-to-br from-purple-500 to-teal-500 rounded-full flex items-center justify-center text-white mb-4 shadow-lg">
                 <User className="w-10 h-10" />
@@ -89,18 +115,17 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
               </div>
             </div>
 
-            {/* Patient Details */}
             <div className="space-y-4 mb-6">
               <div className="flex justify-between items-center py-2 border-b border-gray-100">
                 <span className="text-sm text-[#64748B]">Room</span>
                 <span className="text-sm font-semibold text-[#0F172A]">
-                  {patient.id === 'P001' ? '101' : patient.id === 'P002' ? '205' : patient.id === 'P003' ? '303' : patient.id === 'P004' ? '102' : patient.id === 'P005' ? '204' : '301'}
+                  {patient.id === 'P001' ? '101' : patient.id === 'P002' ? '205' : '303'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-2 border-b border-gray-100">
                 <span className="text-sm text-[#64748B]">Condition</span>
                 <span className="text-sm font-semibold text-[#0F172A]">
-                  {patient.status === 'Critical' ? 'Cardiac Monitoring' : patient.status === 'Recovering' ? 'Post Surgery' : 'General Care'}
+                  {patientStatus === 'Critical' ? 'Cardiac Monitoring' : 'General Care'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-2">
@@ -109,7 +134,6 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
               </div>
             </div>
 
-            {/* Action Buttons */}
             <div className="space-y-3">
               <button
                 onClick={handleMarkStable}
@@ -132,13 +156,10 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
             </div>
           </div>
 
-          {/* ALERTS SECTION */}
           <AlertsPanel patientId={patientId} vitals={liveVitals} />
         </div>
 
-        {/* Right Content - Live Vital Graphs */}
         <div className="lg:col-span-8 xl:col-span-9 space-y-6">
-          {/* Heart Rate Graph */}
           <div className="bg-white rounded-xl lg:rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
@@ -158,16 +179,9 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
                 </div>
               </div>
             </div>
-            <LiveVitalGraph
-              patientId={patient.id}
-              vitalType="heartRate"
-              color="#EF4444"
-              unit="bpm"
-              height={200}
-            />
+            <LiveVitalGraph history={history} vitalType="heartRate" color="#EF4444" unit="bpm" height={200} />
           </div>
 
-          {/* SpO2 Graph */}
           <div className="bg-white rounded-xl lg:rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
@@ -187,16 +201,9 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
                 </div>
               </div>
             </div>
-            <LiveVitalGraph
-              patientId={patient.id}
-              vitalType="spo2"
-              color="#3B82F6"
-              unit="%"
-              height={200}
-            />
+            <LiveVitalGraph history={history} vitalType="spo2" color="#3B82F6" unit="%" height={200} />
           </div>
 
-          {/* Temperature Graph */}
           <div className="bg-white rounded-xl lg:rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
@@ -216,13 +223,7 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
                 </div>
               </div>
             </div>
-            <LiveVitalGraph
-              patientId={patient.id}
-              vitalType="temperature"
-              color="#A855F7"
-              unit="°C"
-              height={200}
-            />
+            <LiveVitalGraph history={history} vitalType="temperature" color="#A855F7" unit="°C" height={200} />
           </div>
         </div>
       </div>
@@ -231,49 +232,30 @@ export function PatientDetailNurse({ patientId, onBack }: PatientDetailNurseProp
 }
 
 function LiveVitalGraph({
-  patientId,
+  history,
   vitalType,
   color,
   unit,
   height = 180,
 }: {
-  patientId: string;
+  history: any[];
   vitalType: 'heartRate' | 'spo2' | 'temperature';
   color: string;
   unit: string;
   height?: number;
 }) {
-  const [data, setData] = useState<any[]>([]);
-
-  useEffect(() => {
-    const history = generateLiveVitalsHistory(patientId);
-    const chartData = history.slice(-20).map((item) => ({
-      time: new Date(item.timestamp).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      value: item[vitalType],
-    }));
-    setData(chartData);
-
-    const interval = setInterval(() => {
-      const newHistory = generateLiveVitalsHistory(patientId);
-      const newChartData = newHistory.slice(-20).map((item) => ({
-        time: new Date(item.timestamp).toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        value: item[vitalType],
-      }));
-      setData(newChartData);
-    }, 3000);
-
-    return () => clearInterval(interval);
-  }, [patientId, vitalType]);
+  const chartData = history.slice(-20).map((item) => ({
+    time: new Date(item.timestamp).toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    }),
+    value: item[vitalType],
+  }));
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data}>
+      <AreaChart data={chartData}>
         <defs>
           <linearGradient id={`gradient-${vitalType}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="5%" stopColor={color} stopOpacity={0.3} />
@@ -281,17 +263,8 @@ function LiveVitalGraph({
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
-        <XAxis
-          dataKey="time"
-          stroke="#94A3B8"
-          tick={{ fontSize: 12 }}
-          tickLine={false}
-        />
-        <YAxis
-          stroke="#94A3B8"
-          tick={{ fontSize: 12 }}
-          tickLine={false}
-        />
+        <XAxis dataKey="time" stroke="#94A3B8" tick={{ fontSize: 10 }} tickLine={false} />
+        <YAxis stroke="#94A3B8" tick={{ fontSize: 12 }} tickLine={false} />
         <Tooltip
           contentStyle={{
             backgroundColor: 'white',
@@ -307,7 +280,7 @@ function LiveVitalGraph({
           stroke={color}
           strokeWidth={3}
           fill={`url(#gradient-${vitalType})`}
-          animationDuration={1000}
+          isAnimationActive={false}
         />
       </AreaChart>
     </ResponsiveContainer>
@@ -316,15 +289,13 @@ function LiveVitalGraph({
 
 function AlertsPanel({ patientId, vitals }: { patientId: string, vitals: any }) {
   const [alerts, setAlerts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!vitals) return;
 
     const fetchAlerts = async () => {
       try {
-        setLoading(true);
-        const response = await fetch('http://127.0.0.1:5000/api/check_alerts', {
+        const response = await fetch('/api/check_alerts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -333,7 +304,7 @@ function AlertsPanel({ patientId, vitals }: { patientId: string, vitals: any }) 
               heart_rate: vitals.heartRate,
               spo2: vitals.spo2,
               temperature: vitals.temperature,
-              systolic_bp: 120, // Mock for now if not in liveVitals
+              systolic_bp: 120,
               diastolic_bp: 80
             },
             device: { battery: 85, connected: true },
@@ -344,8 +315,6 @@ function AlertsPanel({ patientId, vitals }: { patientId: string, vitals: any }) 
         setAlerts(data.nurse_alerts || []);
       } catch (error) {
         console.error("Failed to fetch alerts:", error);
-      } finally {
-        setLoading(false);
       }
     };
 
@@ -370,21 +339,16 @@ function AlertsPanel({ patientId, vitals }: { patientId: string, vitals: any }) 
         Operational Alerts
       </h3>
       <div className="space-y-2">
-        {alerts.map((alert, idx) => (
-          <div key={idx} className={`p-3 rounded-lg border flex items-start gap-3 ${alert.severity === 'warning' ? 'bg-yellow-50 border-yellow-100' : 'bg-blue-50 border-blue-100'
-            }`}>
+        {alerts.map((alert: any, idx: number) => (
+          <div key={idx} className={`p-3 rounded-lg border flex items-start gap-3 ${alert.severity === 'warning' ? 'bg-yellow-50 border-yellow-100' : 'bg-blue-50 border-blue-100'}`}>
             {alert.severity === 'warning' ? (
               <AlertTriangle className="w-5 h-5 text-yellow-600 shrink-0 mt-0.5" />
             ) : (
               <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             )}
             <div>
-              <p className={`text-sm font-medium ${alert.severity === 'warning' ? 'text-yellow-800' : 'text-blue-800'}`}>
-                {alert.type}
-              </p>
-              <p className={`text-xs ${alert.severity === 'warning' ? 'text-yellow-600' : 'text-blue-600'}`}>
-                {alert.message}
-              </p>
+              <p className={`text-sm font-medium ${alert.severity === 'warning' ? 'text-yellow-800' : 'text-blue-800'}`}>{alert.type}</p>
+              <p className={`text-xs ${alert.severity === 'warning' ? 'text-yellow-600' : 'text-blue-600'}`}>{alert.message}</p>
             </div>
           </div>
         ))}

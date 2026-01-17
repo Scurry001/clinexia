@@ -4,7 +4,7 @@ import { Button } from '@/app/components/ui/button';
 import { useState } from 'react';
 
 interface SettingsPageProps {
-  userRole: 'doctor' | 'nurse';
+  userRole: 'doctor' | 'nurse' | 'receptionist' | null;
   onLogout: () => void;
 }
 
@@ -13,8 +13,8 @@ export function SettingsPage({ userRole, onLogout }: SettingsPageProps) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const userName = userRole === 'doctor' ? 'Dr. Sarah Johnson' : 'Emily Chen';
-  const userEmail = userRole === 'doctor' ? 'sarah.johnson@clinexia.health' : 'emily.chen@clinexia.health';
+  const userName = userRole === 'doctor' ? 'Dr. Sarah Johnson' : userRole === 'nurse' ? 'Emily Chen' : 'Jessica Wong';
+  const userEmail = userRole === 'doctor' ? 'sarah.johnson@clinexia.health' : userRole === 'nurse' ? 'emily.chen@clinexia.health' : 'jessica.wong@clinexia.health';
 
   const handlePasswordChange = () => {
     if (newPassword !== confirmPassword) {
@@ -90,7 +90,7 @@ export function SettingsPage({ userRole, onLogout }: SettingsPageProps) {
             </label>
             <Input
               type="text"
-              value={userRole === 'doctor' ? 'DOC-2024-001' : 'NUR-2024-015'}
+              value={userRole === 'doctor' ? 'DOC-2024-001' : userRole === 'nurse' ? 'NUR-2024-015' : 'REC-2024-055'}
               disabled
               className="h-12 rounded-xl bg-gray-50"
             />

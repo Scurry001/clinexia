@@ -1,21 +1,46 @@
 import { Search } from 'lucide-react';
-import { mockPatients } from '@/data/mockData';
+import { Patient } from '@/data/mockData';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 interface PatientsPageProps {
   onSelectPatient: (patientId: string) => void;
 }
 
 export function PatientsPage({ onSelectPatient }: PatientsPageProps) {
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const filteredPatients = mockPatients.filter(
+  useEffect(() => {
+    const fetchPatients = async () => {
+      try {
+        const response = await fetch('/api/patients');
+        const data = await response.json();
+        setPatients(data);
+      } catch (error) {
+        console.error("Failed to fetch patients:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatients();
+  }, []);
+
+  const filteredPatients = patients.filter(
     (patient) =>
       patient.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       patient.id.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-[#3B82F6] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -58,13 +83,12 @@ export function PatientsPage({ onSelectPatient }: PatientsPageProps) {
                 </div>
               </div>
               <span
-                className={`text-xs font-medium px-3 py-1 rounded-full ${
-                  patient.status === 'Stable'
+                className={`text-xs font-medium px-3 py-1 rounded-full ${patient.status === 'Stable'
                     ? 'bg-[#DCFCE7] text-[#22C55E]'
                     : patient.status === 'Critical'
-                    ? 'bg-red-50 text-red-500'
-                    : 'bg-orange-50 text-orange-500'
-                }`}
+                      ? 'bg-red-50 text-red-500'
+                      : 'bg-orange-50 text-orange-500'
+                  }`}
               >
                 {patient.status}
               </span>

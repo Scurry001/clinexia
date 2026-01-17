@@ -11,6 +11,13 @@ export type Patient = {
   weight: number;
 };
 
+export type Nurse = {
+  id: string;
+  name: string;
+  status: string;
+  assignedPatients: string[];
+};
+
 export type TimeSlot = 'Morning' | 'Afternoon' | 'Evening' | 'Night';
 
 export type Medication = {
@@ -2141,25 +2148,64 @@ const rawVitalsData: Record<string, any[]> = {
 
 
 export const generateLiveVitalsHistory = (patientId: string) => {
+  const now = Date.now();
+  const history = [];
+
+  // OVERRIDE for Critical Scenarios (Testing)
+  if (patientId === 'P001') {
+    // Critical: High Heart Rate (>100)
+    for (let i = 19; i >= 0; i--) {
+      history.push({
+        timestamp: now - i * 2000,
+        heartRate: parseFloat((105 + Math.random() * 8).toFixed(2)), // 105-113 bpm
+        spo2: parseFloat((96 + Math.random()).toFixed(2)),
+        temperature: parseFloat((36.8 + Math.random() * 0.2).toFixed(2))
+      });
+    }
+    return history;
+  }
+
+  if (patientId === 'P002') {
+    // Critical: Low SpO2 (<92)
+    for (let i = 19; i >= 0; i--) {
+      history.push({
+        timestamp: now - i * 2000,
+        heartRate: parseFloat((77 + Math.random() * 2).toFixed(2)),
+        spo2: parseFloat((88 + Math.random() * 3).toFixed(2)), // 88-91%
+        temperature: parseFloat((37.3 + Math.random() * 0.1).toFixed(2))
+      });
+    }
+    return history;
+  }
+
+  if (patientId === 'P006') {
+    // Critical: High Temperature (>38)
+    for (let i = 19; i >= 0; i--) {
+      history.push({
+        timestamp: now - i * 2000,
+        heartRate: parseFloat((92 + Math.random() * 4).toFixed(2)),
+        spo2: parseFloat((98 + Math.random()).toFixed(2)),
+        temperature: parseFloat((38.5 + Math.random() * 0.8).toFixed(2)) // 38.5-39.3 C
+      });
+    }
+    return history;
+  }
+
   const data = rawVitalsData[patientId];
   if (!data || data.length === 0) {
     // Fallback if no data
-    const history = [];
-    const now = Date.now();
     for (let i = 20; i >= 0; i--) {
       history.push({
         timestamp: now - i * 3000,
-        heartRate: 70 + Math.random() * 10,
-        spo2: 97 + Math.random() * 2,
-        temperature: 36.5 + Math.random() * 0.5,
+        heartRate: parseFloat((70 + Math.random() * 10).toFixed(2)),
+        spo2: parseFloat((97 + Math.random() * 2).toFixed(2)),
+        temperature: parseFloat((36.5 + Math.random() * 0.5).toFixed(2)),
       });
     }
     return history;
   }
 
   // Cycle through real data based on time
-  const history = [];
-  const now = Date.now();
   const totalPoints = data.length;
   // Change point every 2 seconds to match graph update rate
   const globalIndex = Math.floor(Date.now() / 2000);
@@ -2176,9 +2222,9 @@ export const generateLiveVitalsHistory = (patientId: string) => {
 
     history.push({
       timestamp: now - i * 2000,
-      heartRate: Math.round((point.heartRate + jitterHR) * 10) / 10,
-      spo2: Math.min(100, Math.round(point.spo2 + jitterSpO2)),
-      temperature: Math.round((point.temperature + jitterTemp) * 10) / 10,
+      heartRate: parseFloat((point.heartRate + jitterHR).toFixed(2)),
+      spo2: Math.min(100, parseFloat((point.spo2 + jitterSpO2).toFixed(2))),
+      temperature: parseFloat((point.temperature + jitterTemp).toFixed(2)),
     });
   }
   return history;

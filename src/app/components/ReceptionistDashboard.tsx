@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -28,13 +28,8 @@ interface ReceptionistDashboardProps {
 }
 
 export function ReceptionistDashboard({ onLogout }: ReceptionistDashboardProps) {
-  const [patients, setPatients] = useState<Patient[]>([
-    { id: 'P001', name: 'John Smith', phone: '+1 (555) 123-4567' },
-    { id: 'P002', name: 'Sarah Johnson', phone: '+1 (555) 234-5678' },
-    { id: 'P003', name: 'Michael Chen', phone: '+1 (555) 345-6789' },
-    { id: 'P004', name: 'Emma Wilson', phone: '+1 (555) 456-7890' },
-    { id: 'P005', name: 'David Brown', phone: '+1 (555) 567-8901' },
-  ]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const [showAddPatient, setShowAddPatient] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,6 +47,22 @@ export function ReceptionistDashboard({ onLogout }: ReceptionistDashboardProps) 
   const [searchResults, setSearchResults] = useState<Patient[]>([]);
   const [showResults, setShowResults] = useState(false);
 
+  const fetchPatients = async () => {
+    try {
+      const response = await fetch('/api/patients');
+      const data = await response.json();
+      setPatients(data);
+    } catch (error) {
+      console.error("Failed to fetch patients:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPatients();
+  }, []);
+
   const handleSearch = () => {
     if (!searchQuery.trim()) {
       setSearchResults([]);
@@ -63,29 +74,43 @@ export function ReceptionistDashboard({ onLogout }: ReceptionistDashboardProps) 
       (p) =>
         p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         p.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.phone.includes(searchQuery)
+        (p.phone && p.phone.includes(searchQuery))
     );
     setSearchResults(results);
     setShowResults(true);
   };
 
-  const handleAddPatient = () => {
+  const handleAddPatient = async () => {
     if (!newPatient.name.trim()) {
       alert('Please enter patient name');
       return;
     }
 
-    const generatedId = newPatient.id || `P${String(patients.length + 1).padStart(3, '0')}`;
-    const patient: Patient = {
-      id: generatedId,
-      name: newPatient.name,
-      phone: newPatient.phone || 'Not provided',
-    };
+    try {
+      const response = await fetch('/api/patients', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: newPatient.name,
+          id: newPatient.id,
+          phone: newPatient.phone || 'Not provided',
+        }),
+      });
 
-    setPatients([...patients, patient]);
-    setNewPatient({ name: '', id: '', phone: '' });
-    setShowAddPatient(false);
-    alert('Patient added successfully!');
+      if (response.ok) {
+        await fetchPatients();
+        setNewPatient({ name: '', id: '', phone: '' });
+        setShowAddPatient(false);
+        alert('Patient added successfully!');
+      } else {
+        alert('Failed to add patient');
+      }
+    } catch (error) {
+      console.error("Error adding patient:", error);
+      alert('Error adding patient');
+    }
   };
 
   const handleDeletePatient = (id: string) => {
@@ -93,13 +118,25 @@ export function ReceptionistDashboard({ onLogout }: ReceptionistDashboardProps) 
     setShowDeleteModal(true);
   };
 
-  const confirmDeletePatient = () => {
+  const confirmDeletePatient = async () => {
     if (patientToDelete) {
-      const updatedPatients = patients.filter((p) => p.id !== patientToDelete);
-      setPatients(updatedPatients);
-      setPatientToDelete(null);
-      setShowDeleteModal(false);
-      alert('Patient deleted successfully!');
+      try {
+        const response = await fetch(`/api/patients/${patientToDelete}`, {
+          method: 'DELETE',
+        });
+
+        if (response.ok) {
+          await fetchPatients();
+          setPatientToDelete(null);
+          setShowDeleteModal(false);
+          alert('Patient deleted successfully!');
+        } else {
+          alert('Failed to delete patient');
+        }
+      } catch (error) {
+        console.error("Error deleting patient:", error);
+        alert('Error deleting patient');
+      }
     }
   };
 
@@ -107,6 +144,14 @@ export function ReceptionistDashboard({ onLogout }: ReceptionistDashboardProps) 
     setPatientToDelete(null);
     setShowDeleteModal(false);
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/50 to-cyan-50/40 relative overflow-hidden">

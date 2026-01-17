@@ -1,9 +1,23 @@
 import { Bell, AlertTriangle, Info, CheckCircle2 } from 'lucide-react';
-import { mockNotifications } from '@/data/mockData';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export function NotificationsPage() {
-  const [notifications, setNotifications] = useState(mockNotifications);
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    const fetchNotifications = async () => {
+      try {
+        const response = await fetch('/api/doctor/notifications');
+        const data = await response.json();
+        setNotifications(data);
+      } catch (error) {
+        console.error("Failed to fetch notifications:", error);
+      }
+    };
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const markAsRead = (id: string) => {
     setNotifications((prev) =>
@@ -78,11 +92,10 @@ export function NotificationsPage() {
           <div
             key={notification.id}
             onClick={() => markAsRead(notification.id)}
-            className={`bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 shadow-sm border transition-all cursor-pointer ${
-              notification.read
+            className={`bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 shadow-sm border transition-all cursor-pointer ${notification.read
                 ? 'border-gray-100 opacity-75'
                 : 'border-[#22C55E] border-l-4'
-            }`}
+              }`}
           >
             <div className="flex items-start gap-4">
               <div

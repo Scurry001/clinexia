@@ -11,6 +11,7 @@ import {
   Pill,
 } from 'lucide-react';
 import { cn } from '@/app/components/ui/utils';
+import { useNavigate } from 'react-router-dom';
 
 interface SidebarProps {
   currentPage: string;
@@ -30,11 +31,12 @@ const navItems = [
 
 export function Sidebar({ currentPage, onNavigate, userRole }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navigate = useNavigate();
 
   const toggleMobile = () => setMobileOpen(!mobileOpen);
 
   const handleNavigate = (page: string) => {
-    onNavigate(page);
+    onNavigate(page); // Keeps parent state in sync if needed, though mostly handled by router now
     setMobileOpen(false);
   };
 

@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, User, Activity, MessageSquare, AlertCircle, AlertOctagon, Zap } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ArrowLeft, User, Activity, MessageSquare, AlertOctagon, Zap, Pill, FileText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import alertSound from '@/audio/alarm-327234.mp3';
-import { mockPatients, mockDailyVitals } from '@/data/mockData';
+import { Patient } from '@/data/mockData';
 import { Button } from '@/app/components/ui/button';
 import { Slider } from '@/app/components/ui/slider';
 
@@ -11,22 +12,58 @@ interface PatientDetailDoctorProps {
 }
 
 export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorProps) {
-  const patient = mockPatients.find((p) => p.id === patientId);
-  const vitals = mockDailyVitals[patientId];
-
-  // Doctor Alerts State
+  const navigate = useNavigate();
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [loading, setLoading] = useState(true);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [prediction, setPrediction] = useState<string>("Stable");
-  const [loading, setLoading] = useState(false);
+  const [dailyVitals, setDailyVitals] = useState<any>(null);
+  const [height, setHeight] = useState(170);
+  const [weight, setWeight] = useState(70);
 
   useEffect(() => {
-    // Only fetch for doctor logic if needed, or re-use same endpoint
+    const fetchPatientData = async () => {
+      try {
+        const response = await fetch(`/api/patients/${patientId}`);
+        const data = await response.json();
+        if (data.error) {
+          setPatient(null);
+        } else {
+          setPatient(data);
+          setHeight(data.height);
+          setWeight(data.weight);
+        }
+      } catch (error) {
+        console.error("Failed to fetch patient detail:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPatientData();
+  }, [patientId]);
+
+  useEffect(() => {
+    if (!patientId) return;
+
+    const fetchDailyVitals = async () => {
+      try {
+        const response = await fetch(`/api/patients/${patientId}/vitals`);
+        const data = await response.json();
+        setDailyVitals(data);
+      } catch (error) {
+        console.error("Failed to fetch daily vitals:", error);
+      }
+    };
+
     const checkStatus = async () => {
       try {
-        // Using last recorded mock vital for checking
-        const lastVital = vitals.evening; // simplified
+        const historyResponse = await fetch(`/api/patients/${patientId}/vitals/history`);
+        const historyData = await historyResponse.json();
+        const lastVital = historyData[historyData.length - 1];
 
-        const response = await fetch('http://127.0.0.1:5000/api/check_alerts', {
+        if (!lastVital) return;
+
+        const response = await fetch('/api/check_alerts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -35,7 +72,7 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
               heart_rate: lastVital.heartRate,
               spo2: lastVital.spo2,
               temperature: lastVital.temperature,
-              systolic_bp: 120, // mock
+              systolic_bp: 120,
               diastolic_bp: 80
             },
             device: { battery: 90, connected: true }
@@ -45,30 +82,45 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         setAlerts(data.doctor_alerts || []);
         setPrediction(data.recovery_status || "Stable");
 
-        // Play audio if critical alerts or deterioration
         if ((data.doctor_alerts && data.doctor_alerts.length > 0) || data.recovery_status === "Deteriorating") {
           const audio = new Audio(alertSound);
-          audio.play().catch(e => console.log("Audio play failed (user interaction needed):", e));
+          audio.play().catch(e => console.log("Audio play failed:", e));
         }
       } catch (e) {
-        console.error(e);
+        console.error("Failed to check status:", e);
       }
     };
+
+    fetchDailyVitals();
     checkStatus();
   }, [patientId]);
 
-  const [height, setHeight] = useState(patient?.height || 170);
-  const [weight, setWeight] = useState(patient?.weight || 70);
-
-  if (!patient) {
+  if (loading) {
     return (
-      <div className="text-center py-12">
-        <p className="text-[#64748B]">Patient not found.</p>
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="w-12 h-12 border-4 border-[#3B82F6] border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
 
-  // Calculate BMI
+  if (!patient) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
+        <Button
+          onClick={onBack}
+          variant="ghost"
+          className="flex items-center gap-2 text-[#64748B] hover:text-[#0F172A] transition-all duration-200 hover:translate-x-[-4px]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Patients
+        </Button>
+        <div className="text-center py-12">
+          <p className="text-[#64748B]">Patient not found.</p>
+        </div>
+      </div>
+    );
+  }
+
   const bmi = weight / ((height / 100) ** 2);
   const bmiRounded = Math.round(bmi * 10) / 10;
 
@@ -80,13 +132,10 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
   };
 
   const bmiCategory = getBMICategory(bmi);
-
-  // Calculate BMI bar position (range 15-40)
   const bmiBarPosition = Math.min(Math.max((bmi - 15) / 25 * 100, 0), 100);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Back button */}
       <Button
         onClick={onBack}
         variant="ghost"
@@ -96,7 +145,24 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         Back to Patients
       </Button>
 
-      {/* CRITICAL ALERTS SECTION */}
+      {/* Quick Actions Bar */}
+      <div className="flex flex-wrap gap-4 animate-in slide-in-from-left-4 duration-500">
+        <Button
+          onClick={() => navigate(`/medication-management?addPatientId=${patientId}`)}
+          className="flex-1 min-w-[200px] h-14 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl shadow-lg border-none flex items-center gap-3 text-lg font-bold transition-all hover:scale-[1.02]"
+        >
+          <Pill className="w-6 h-6" />
+          Add New Prescription
+        </Button>
+        <Button
+          onClick={() => navigate(`/reports?createForPatientId=${patientId}`)}
+          className="flex-1 min-w-[200px] h-14 bg-gradient-to-r from-blue-600 to-teal-600 hover:from-blue-700 hover:to-teal-700 text-white rounded-xl shadow-lg border-none flex items-center gap-3 text-lg font-bold transition-all hover:scale-[1.02]"
+        >
+          <FileText className="w-6 h-6" />
+          Generate Medical Report
+        </Button>
+      </div>
+
       {alerts.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-6 shadow-sm animate-pulse">
           <h3 className="text-red-800 font-bold flex items-center gap-2 text-lg mb-4">
@@ -125,7 +191,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         </div>
       )}
 
-      {/* Patient Profile Card */}
       <div className="bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
         <div className="flex items-start gap-4 mb-6">
           <div className="w-16 h-16 bg-gradient-to-br from-[#3B82F6] to-[#22C55E] rounded-full flex items-center justify-center text-white text-2xl font-semibold">
@@ -170,55 +235,57 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         </div>
       </div>
 
-      {/* Daily Vitals Table */}
       <div className="bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
         <h2 className="text-lg font-semibold text-[#0F172A] mb-4 flex items-center gap-2">
           <Activity className="w-5 h-5 text-[#3B82F6]" />
           Daily Vitals
         </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200">
-                <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
-                  Time Period
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
-                  Heart Rate
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
-                  SpO₂
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
-                  Temperature
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-gray-100 hover:bg-gray-50 transition-all duration-200">
-                <td className="py-4 px-4 font-medium text-[#0F172A]">Morning</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.morning.heartRate} bpm</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.morning.spo2}%</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.morning.temperature}°C</td>
-              </tr>
-              <tr className="border-b border-gray-100 hover:bg-gray-50 transition-all duration-200">
-                <td className="py-4 px-4 font-medium text-[#0F172A]">Afternoon</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.afternoon.heartRate} bpm</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.afternoon.spo2}%</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.afternoon.temperature}°C</td>
-              </tr>
-              <tr className="hover:bg-gray-50 transition-all duration-200">
-                <td className="py-4 px-4 font-medium text-[#0F172A]">Evening</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.evening.heartRate} bpm</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.evening.spo2}%</td>
-                <td className="py-4 px-4 text-[#0F172A]">{vitals.evening.temperature}°C</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        {dailyVitals ? (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
+                    Time Period
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
+                    Heart Rate
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
+                    SpO₂
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-medium text-[#64748B]">
+                    Temperature
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-gray-100 hover:bg-gray-50 transition-all duration-200">
+                  <td className="py-4 px-4 font-medium text-[#0F172A]">Morning</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.morning.heartRate} bpm</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.morning.spo2}%</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.morning.temperature}°C</td>
+                </tr>
+                <tr className="border-b border-gray-100 hover:bg-gray-50 transition-all duration-200">
+                  <td className="py-4 px-4 font-medium text-[#0F172A]">Afternoon</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.afternoon.heartRate} bpm</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.afternoon.spo2}%</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.afternoon.temperature}°C</td>
+                </tr>
+                <tr className="hover:bg-gray-50 transition-all duration-200">
+                  <td className="py-4 px-4 font-medium text-[#0F172A]">Evening</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.evening.heartRate} bpm</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.evening.spo2}%</td>
+                  <td className="py-4 px-4 text-[#0F172A]">{dailyVitals.evening.temperature}°C</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-[#64748B] italic">No vital records found for today.</p>
+        )}
       </div>
 
-      {/* BMI Calculator */}
       <div className="bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all duration-300">
         <h2 className="text-lg font-semibold text-[#0F172A] mb-4 flex items-center gap-2">
           <User className="w-5 h-5 text-[#22C55E]" />
@@ -226,7 +293,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         </h2>
 
         <div className="space-y-6">
-          {/* Height slider */}
           <div>
             <div className="flex justify-between mb-3">
               <label className="text-sm font-medium text-[#0F172A]">Height</label>
@@ -242,7 +308,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
             />
           </div>
 
-          {/* Weight slider */}
           <div>
             <div className="flex justify-between mb-3">
               <label className="text-sm font-medium text-[#0F172A]">Weight</label>
@@ -258,7 +323,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
             />
           </div>
 
-          {/* BMI Result */}
           <div className="bg-gradient-to-br from-gray-50 to-white rounded-xl p-6 text-center border border-gray-100 hover:shadow-md transition-all duration-300">
             <p className="text-sm text-[#64748B] mb-2">Body Mass Index (BMI)</p>
             <p className="text-4xl font-semibold text-[#0F172A] mb-3 transition-all duration-300">{bmiRounded}</p>
@@ -267,7 +331,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
             </span>
           </div>
 
-          {/* BMI gradient bar */}
           <div className="relative">
             <div className="h-3 rounded-full bg-gradient-to-r from-blue-400 via-green-400 via-yellow-400 to-red-400" />
             <div
@@ -285,7 +348,6 @@ export function PatientDetailDoctor({ patientId, onBack }: PatientDetailDoctorPr
         </div>
       </div>
 
-      {/* AI Chatbot Summary */}
       <div className="bg-gradient-to-br from-[#E0F2FE] to-[#DCFCE7] rounded-xl lg:rounded-2xl p-5 lg:p-6 border border-gray-100 hover:shadow-lg transition-all duration-300">
         <h2 className="text-lg font-semibold text-[#0F172A] mb-3 flex items-center gap-2">
           <MessageSquare className="w-5 h-5 text-[#3B82F6]" />

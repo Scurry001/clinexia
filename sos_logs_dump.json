@@ -1,0 +1,44 @@
+[
+  {
+    "message": "Patient P006 - Unresolved Alert (>15m): Temperature high (39.14)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:52:06.195014"
+  },
+  {
+    "message": "Patient P002 - Unresolved Alert (>15m): SpO2 low (90.28)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:52:05.263894"
+  },
+  {
+    "message": "Patient P001 - Unresolved Alert (>15m): Heart Rate abnormal (112.65)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:52:04.512910"
+  },
+  {
+    "message": "Patient test_patient_sos - Multi-Vital Failure: Heart Rate abnormal (160), SpO2 low (85), Temperature high (40), Blood Pressure abnormal",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:51:47.952340"
+  },
+  {
+    "message": "New Alert for Patient P006: Temperature high (39.14)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:37:04.414057"
+  },
+  {
+    "message": "New Alert for Patient P002: SpO2 low (90.28)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:37:04.412930"
+  },
+  {
+    "message": "New Alert for Patient P001: Heart Rate abnormal (112.65)",
+    "recipient": "Nurse Riya (+918340350310)",
+    "status": "SMS Sent / Call Initiated",
+    "timestamp": "2026-01-17T12:37:04.411860"
+  }
+]
